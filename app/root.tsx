@@ -31,7 +31,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     init()
   
-  }, [init])
+  }, [init]);
   
 
   return (
