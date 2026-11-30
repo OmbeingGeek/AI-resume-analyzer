@@ -1,30 +1,50 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { formatSize } from '../lib/utils'
+import { formatSize } from '../lib/utils';
 
 interface FileUploaderProps {
+    file?: File | null;
     onFileSelect?: (file: File | null) => void;
 }
 
-const FileUploader = ({ onFileSelect }: FileUploaderProps) => {
+const FileUploader = ({ file: controlledFile, onFileSelect }: FileUploaderProps) => {
+    const [selectedFile, setSelectedFile] = useState<File | null>(controlledFile ?? null);
+
+    useEffect(() => {
+        if (controlledFile !== undefined) {
+            setSelectedFile(controlledFile);
+        }
+    }, [controlledFile]);
+
     const onDrop = useCallback(
         (acceptedFiles: File[]) => {
-            const file = acceptedFiles[0] || null;
-            onFileSelect?.(file);
+            const nextFile = acceptedFiles[0] || null;
+            setSelectedFile(nextFile);
+            onFileSelect?.(nextFile);
         },
         [onFileSelect]
     );
 
     const maxFileSize = 20 * 1024 * 1024; //20 MB in bytes
 
-    const { getRootProps, getInputProps, isDragActive, acceptedFiles } = useDropzone({
+    const { getRootProps, getInputProps, inputRef } = useDropzone({
         onDrop,
         multiple: false,
         accept: { 'application/pdf': ['.pdf'] },
         maxSize: maxFileSize,
     });
 
-    const file = acceptedFiles[0] || null;
+    const file = controlledFile !== undefined ? controlledFile : selectedFile;
+
+    const handleRemoveFile = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelectedFile(null);
+        if (inputRef.current) {
+            inputRef.current.value = '';
+        }
+        onFileSelect?.(null);
+    };
 
     return (
         <div className="w-full gradient-border">
@@ -50,10 +70,7 @@ const FileUploader = ({ onFileSelect }: FileUploaderProps) => {
                             <button
                                 type="button"
                                 className="p-2 cursor-pointer"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    onFileSelect?.(null);
-                                }}
+                                onClick={handleRemoveFile}
                             >
                                 <img src="/icons/cross.svg" alt="remove" className='w-4 h-4' />
                             </button>

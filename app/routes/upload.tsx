@@ -85,7 +85,12 @@ const Upload = () => {
 
       const rawText = typeof feedback.message.content === 'string'
         ? feedback.message.content
-        : feedback.message.content[0].text;
+        : feedback.message.content?.[0]?.text;
+      if (!rawText) {
+        setStatusText('Error: Empty feedback response from AI');
+        setIsProcessing(false);
+        return;
+      }
       const cleanedText = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
 
       data.feedback = JSON.parse(cleanedText);
@@ -106,19 +111,20 @@ const Upload = () => {
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.currentTarget.closest('form');
-    if (!form) return;
-    const formData = new FormData(form);
+    if (isProcessing) return;
 
-    const companyName = formData.get('company-name') as string;
-    const jobTitle = formData.get('job-title') as string;
-    const jobDescription = formData.get('job-description') as string;
+    const formData = new FormData(e.currentTarget);
+
+    const companyName = (formData.get('company-name') as string) || '';
+    const jobTitle = (formData.get('job-title') as string) || '';
+    const jobDescription = (formData.get('job-description') as string) || '';
 
     if (!file) {
       setStatusText('Error: Please upload a PDF resume first.');
       return;
     }
 
+    setStatusText('');
     void handleAnalyze({ companyName, jobTitle, jobDescription, file });
   };
 
@@ -182,7 +188,7 @@ const Upload = () => {
 
               <div className="form-div">
                 <label htmlFor="uploader">Upload Resume</label>
-                <FileUploader onFileSelect={handleFileSelect} />
+                <FileUploader file={file} onFileSelect={handleFileSelect} />
               </div>
 
               <button className="primary-button" type="submit">
