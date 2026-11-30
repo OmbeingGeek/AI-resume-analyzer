@@ -11,15 +11,14 @@ export const meta = () => ([
 const Auth = () => {
   const { isLoading, auth } = usePuterStore();
   const location = useLocation();
-  const next = new URLSearchParams(location.search).get("next") || "/";
+  const next = new URLSearchParams(location.search).get("next");
   const navigate = useNavigate();
 
+  // Only auto-redirect when ?next= is explicitly provided (e.g. from a protected route)
   useEffect(() => {
-    if (!isLoading && auth.isAuthenticated) {
+    if (!isLoading && auth.isAuthenticated && next) {
       Promise.resolve(navigate(next, { replace: true })).catch((err) => {
-        if (err?.name !== "AbortError") {
-          console.error(err);
-        }
+        if (err?.name !== "AbortError") console.error(err);
       });
     }
   }, [isLoading, auth.isAuthenticated, next, navigate]);
