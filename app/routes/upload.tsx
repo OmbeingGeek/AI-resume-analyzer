@@ -95,6 +95,7 @@ const Upload = () => {
         companyName,
         jobTitle,
         jobDescription,
+        analyzedAt: new Date().toISOString(),
         feedback: '',
       };
 

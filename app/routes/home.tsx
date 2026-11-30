@@ -1,6 +1,6 @@
 import type { Route } from "./+types/home";
 import Navbar from "~/components/Navbar";
-import ResumeCard from "~/components/ResumeCard";
+import ResumeHistoryItem from "~/components/ResumeHistoryItem";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { usePuterStore } from "~/lib/puter";
@@ -21,91 +21,76 @@ export default function Home() {
   useEffect(() => {
     if (!isLoading && !auth.isAuthenticated) {
       Promise.resolve(navigate('/auth?next=/', { replace: true })).catch((err) => {
-        if (err?.name !== 'AbortError') {
-          console.error(err);
-        }
+        if (err?.name !== 'AbortError') console.error(err);
       });
     }
   }, [isLoading, auth.isAuthenticated, navigate]);
 
   useEffect(() => {
     if (isLoading || !puterReady || !auth.isAuthenticated) return;
-
     let cancelled = false;
-    const loadResumes = async () => {
+    const load = async () => {
       setLoadingResumes(true);
       try {
-        const resumes = (await kv.list('resume:*', true)) as KVItem[] | undefined;
-
-        const parsedResumes = resumes
-          ?.map((resume) => {
-            try {
-              return JSON.parse(resume.value) as Resume;
-            } catch {
-              return null;
-            }
-          })
-          .filter((resume): resume is Resume => resume !== null);
-
-        if (!cancelled) {
-          setResumes(parsedResumes || []);
-        }
+        const items = (await kv.list('resume:*', true)) as KVItem[] | undefined;
+        const parsed = (items ?? [])
+          .map((r) => { try { return JSON.parse(r.value) as Resume; } catch { return null; } })
+          .filter((r): r is Resume => r !== null)
+          .sort((a, b) => {
+            const ta = a.analyzedAt ? new Date(a.analyzedAt).getTime() : 0;
+            const tb = b.analyzedAt ? new Date(b.analyzedAt).getTime() : 0;
+            return tb - ta;
+          });
+        if (!cancelled) setResumes(parsed);
       } catch (err) {
-        if (!cancelled) {
-          console.error('Failed to load resumes:', err);
-          setResumes([]);
-        }
+        if (!cancelled) { console.error(err); setResumes([]); }
       } finally {
-        if (!cancelled) {
-          setLoadingResumes(false);
-        }
+        if (!cancelled) setLoadingResumes(false);
       }
     };
-
-    loadResumes();
-    return () => {
-      cancelled = true;
-    };
+    load();
+    return () => { cancelled = true; };
   }, [isLoading, puterReady, auth.isAuthenticated, kv]);
 
-  return <main className="bg-[url('/images/bg-main.svg')] bg-cover">
+  const handleDelete = (id: string) =>
+    setResumes((prev) => prev.filter((r) => r.id !== id));
 
-    <Navbar />
-    <section className="main-section">
-      <div className="page-heading py-16">
-        <h1>Track Your Applications & Resume Ratings</h1>
-        {!loadingResumes && resumes?.length === 0? (
-          <h2>No Resumes found. Upload your first resume to get feedback.</h2>
-        ):(
-          <h2>Review your submissions and check AI-powered feedback.</h2>
+  return (
+    <main className="bg-[url('/images/bg-main.svg')] bg-cover">
+      <Navbar />
+      <section className="main-section">
+        <div className="page-heading py-16">
+          <h1>Track Your Applications &amp; Resume Ratings</h1>
+          <h2>
+            {!loadingResumes && resumes.length === 0
+              ? 'No resumes found. Upload your first resume to get feedback.'
+              : 'Review your submissions and check AI-powered feedback.'}
+          </h2>
+        </div>
+
+        {loadingResumes && (
+          <div className="flex flex-col items-center justify-center">
+            <img src="/images/resume-scan-2.gif" alt="" className="w-50" />
+          </div>
         )}
-      </div>
-      {loadingResumes && (
-        <div className="flex flex-col items-center justify-center">
-          <img src="/images/resume-scan-2.gif" alt="" className='w-50'/>
-        </div>
-      )}
 
+        {!loadingResumes && resumes.length > 0 && (
+          <div className="flex flex-col gap-4 w-full max-w-4xl mx-auto">
+            <h3 className="text-lg font-semibold text-gray-700">Past Analyses</h3>
+            {resumes.map((resume) => (
+              <ResumeHistoryItem key={resume.id} resume={resume} onDelete={handleDelete} />
+            ))}
+          </div>
+        )}
 
-
-      {!loadingResumes && resumes.length > 0 && (
-
-        <div className="resumes-section">
-
-          {resumes.map((resume) => (
-            <ResumeCard key={resume.id} resume={resume} />
-          ))}
-        </div>
-      )}
-
-      {!loadingResumes && resumes?.length === 0 && (
-        <div className="flex flex-col items-center justify-center mt-10 gap-4">
-          <Link to="/upload" className="primary-button w-fit text-xl font-semibold">
-            Upload Resume
-          </Link>
-        </div>
-      )}
-    </section>
-
-  </main>;
+        {!loadingResumes && resumes.length === 0 && (
+          <div className="flex flex-col items-center justify-center mt-10 gap-4">
+            <Link to="/upload" className="primary-button w-fit text-xl font-semibold">
+              Upload Resume
+            </Link>
+          </div>
+        )}
+      </section>
+    </main>
+  );
 }
