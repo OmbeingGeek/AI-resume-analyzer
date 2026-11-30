@@ -1,6 +1,7 @@
 export interface PdfConversionResult {
   imageUrl: string;
   file: File | null;
+  text?: string;
   error?: string;
 }
 
@@ -54,6 +55,21 @@ export async function convertPdfToImage(
 
     await page.render({ canvasContext: context!, viewport }).promise;
 
+    const pageTexts: string[] = [];
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const currentPage = pageNum === 1 ? page : await pdf.getPage(pageNum);
+      const textContent = await currentPage.getTextContent();
+      const pageText = textContent.items
+        .map((item: any) => ("str" in item ? item.str : ""))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (pageText) {
+        pageTexts.push(pageText);
+      }
+    }
+    const extractedText = pageTexts.join("\n\n");
+
     return new Promise((resolve) => {
       canvas.toBlob(
         (blob) => {
@@ -67,6 +83,7 @@ export async function convertPdfToImage(
             resolve({
               imageUrl: URL.createObjectURL(blob),
               file: imageFile,
+              text: extractedText,
             });
           } else {
             resolve({

@@ -74,7 +74,8 @@ interface PuterStore {
     ) => Promise<AIResponse | undefined>;
     feedback: (
       path: string,
-      message: string
+      message: string,
+      imagePath?: string
     ) => Promise<AIResponse | undefined>;
     img2txt: (
       image: string | File | Blob,
@@ -327,31 +328,64 @@ export const usePuterStore = create<PuterStore>((set, get) => {
     >;
   };
 
-  const feedback = async (path: string, message: string) => {
+  const feedback = async (
+    path: string,
+    message: string,
+    imagePath?: string
+  ) => {
     const puter = getPuter();
     if (!puter) {
       setError("Puter.js not available");
       return;
     }
 
-    return puter.ai.chat(
-      [
-        {
-          role: "user",
-          content: [
-            {
-              type: "file",
-              puter_path: path,
-            },
-            {
-              type: "text",
-              text: message,
-            },
-          ],
-        },
-      ],
-      { model: "claude-3-7-sonnet" }
-    ) as Promise<AIResponse | undefined>;
+    const buildMessages = (filePath: string): ChatMessage[] => [
+      {
+        role: "user",
+        content: [
+          {
+            type: "file",
+            puter_path: filePath,
+          },
+          {
+            type: "text",
+            text: message,
+          },
+        ],
+      },
+    ];
+
+    const attempts: Array<{ filePath: string; options?: PuterChatOptions }> = [
+      { filePath: path, options: { model: "claude-sonnet-4" } },
+      { filePath: path },
+      ...(imagePath
+        ? [
+            { filePath: imagePath, options: { model: "gpt-4o" } },
+            { filePath: imagePath },
+          ]
+        : []),
+    ];
+
+    let lastError: unknown;
+    for (const attempt of attempts) {
+      try {
+        const response = await puter.ai.chat(
+          buildMessages(attempt.filePath),
+          attempt.options
+        );
+        if (response) {
+          return response as AIResponse;
+        }
+      } catch (err) {
+        lastError = err;
+        console.warn(
+          `puter.ai.chat attempt failed (${attempt.options?.model ?? "default"}, ${attempt.filePath}):`,
+          err
+        );
+      }
+    }
+
+    throw lastError ?? new Error("Failed to get AI feedback");
   };
 
   const img2txt = async (image: string | File | Blob, testMode?: boolean) => {
@@ -438,7 +472,8 @@ export const usePuterStore = create<PuterStore>((set, get) => {
         testMode?: boolean,
         options?: PuterChatOptions
       ) => chat(prompt, imageURL, testMode, options),
-      feedback: (path: string, message: string) => feedback(path, message),
+      feedback: (path: string, message: string, imagePath?: string) =>
+        feedback(path, message, imagePath),
       img2txt: (image: string | File | Blob, testMode?: boolean) =>
         img2txt(image, testMode),
     },

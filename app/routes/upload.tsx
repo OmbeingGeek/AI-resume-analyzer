@@ -7,6 +7,26 @@ import { convertPdfToImage } from '~/lib/pdf2img';
 import { generateUUID } from '~/lib/utils';
 import { prepareInstructions } from '../../constants';
 
+const extractErrorMessage = (err: unknown): string => {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === 'string' && err) return err;
+  if (err && typeof err === 'object') {
+    const record = err as Record<string, unknown>;
+    const nested = record.error;
+    if (nested && typeof nested === 'object' && typeof (nested as Record<string, unknown>).message === 'string') {
+      return (nested as Record<string, unknown>).message as string;
+    }
+    if (typeof nested === 'string' && nested) return nested;
+    if (typeof record.message === 'string' && record.message) return record.message;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      // ignore serialization failure
+    }
+  }
+  return 'An unexpected error occurred';
+};
+
 const Upload = () => {
   const { auth, isLoading, fs, ai, kv } = usePuterStore();
   const navigate = useNavigate();
@@ -48,6 +68,15 @@ const Upload = () => {
         return;
       }
 
+      let resumeText = imageFile.text?.trim() || '';
+      if (!resumeText) {
+        try {
+          resumeText = (await ai.img2txt(imageFile.file))?.trim() || '';
+        } catch (ocrErr) {
+          console.warn('OCR fallback failed:', ocrErr);
+        }
+      }
+
       setStatusText('Uploading the image ...');
       const uploadedImage = await fs.upload([imageFile.file]);
       if (!uploadedImage) {
@@ -75,7 +104,8 @@ const Upload = () => {
 
       const feedback = await ai.feedback(
         uploadedFile.path,
-        prepareInstructions({ jobTitle, jobDescription })
+        prepareInstructions({ jobTitle, jobDescription, resumeText }),
+        uploadedImage.path
       );
       if (!feedback) {
         setStatusText('Error: Failed to analyze resume');
@@ -103,7 +133,8 @@ const Upload = () => {
         }
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'An unexpected error occurred';
+      console.error('Resume analysis failed:', err);
+      const message = extractErrorMessage(err);
       setStatusText(`Error: ${message}`);
       setIsProcessing(false);
     }
@@ -139,7 +170,11 @@ const Upload = () => {
           {isProcessing ? (
             <>
               <h2>{statusText}</h2>
-              <img src="/images/resume-scan.gif" className="w-full" />
+              <img
+                src="/images/resume-scan.gif"
+                alt="Analyzing resume"
+                className="w-full max-w-xs sm:max-w-sm mx-auto rounded-xl object-contain"
+              />
             </>
           ) : (
             <>
