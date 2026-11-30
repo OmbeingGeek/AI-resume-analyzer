@@ -9,14 +9,19 @@ let isLoading = false;
 let loadPromise: Promise<any> | null = null;
 
 async function loadPdfJs(): Promise<any> {
+  if (typeof window === "undefined") {
+    throw new Error("PDF conversion is only supported in the browser");
+  }
   if (pdfjsLib) return pdfjsLib;
   if (loadPromise) return loadPromise;
 
   isLoading = true;
-  // @ts-expect-error - pdfjs-dist/build/pdf.mjs is not a module
+  // @ts-expect-error - pdfjs-dist/build/pdf.mjs has no bundled type declarations
   loadPromise = import("pdfjs-dist/build/pdf.mjs").then((lib) => {
-    // Set the worker source to use local file
-    lib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+    lib.GlobalWorkerOptions.workerSrc = new URL(
+      "pdfjs-dist/build/pdf.worker.min.mjs",
+      import.meta.url
+    ).toString();
     pdfjsLib = lib;
     isLoading = false;
     return lib;

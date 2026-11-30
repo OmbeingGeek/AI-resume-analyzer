@@ -1,84 +1,125 @@
-import React from 'react'
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import Navbar from "~/components/Navbar";
 import FileUploader from '~/components/FileUploader';
-import { fstat } from 'fs';
 import { usePuterStore } from '~/lib/puter';
 import { useNavigate } from 'react-router';
 import { convertPdfToImage } from '~/lib/pdf2img';
 import { generateUUID } from '~/lib/utils';
-import { AIResponseFormat, prepareInstructions } from '../../constants';
+import { prepareInstructions } from '../../constants';
 
 const Upload = () => {
   const { auth, isLoading, fs, ai, kv } = usePuterStore();
   const navigate = useNavigate();
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusText, setStatusText] = useState("");
-  const [file, setFile] = useState<File | null>(null)
+  const [file, setFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && !auth.isAuthenticated) {
+      Promise.resolve(navigate('/auth?next=/upload', { replace: true })).catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.error(err);
+        }
+      });
+    }
+  }, [isLoading, auth.isAuthenticated, navigate]);
 
   const handleFileSelect = (selectedFile: File | null) => {
-    setFile(selectedFile)
-  }
+    setFile(selectedFile);
+  };
 
   const handleAnalyze = async ({ companyName, jobTitle, jobDescription, file } : { companyName: string, jobTitle: string, jobDescription: string, file: File}) => {
     setIsProcessing(true);
     setStatusText('Uploading the file ...');
-    const uploadedFile = await fs.upload([file]);
 
-    if(!uploadedFile) return setStatusText('Error: Failed to upload file');
+    try {
+      const uploadedFile = await fs.upload([file]);
+      if (!uploadedFile) {
+        setStatusText('Error: Failed to upload file');
+        setIsProcessing(false);
+        return;
+      }
 
-    setStatusText('Converting to image ...');
-    const imageFile = await convertPdfToImage(file);
-    if(!imageFile.file) return setStatusText('Error: Failed to convert PDF to image')
+      setStatusText('Converting to image ...');
+      const imageFile = await convertPdfToImage(file);
+      if (!imageFile.file) {
+        setStatusText('Error: Failed to convert PDF to image');
+        setIsProcessing(false);
+        return;
+      }
 
-    setStatusText('Uploading the image ...');
-    const uploadedImage = await fs.upload([imageFile.file]);
-    if(!uploadedImage) return setStatusText('Error: Failed to upload image')
+      setStatusText('Uploading the image ...');
+      const uploadedImage = await fs.upload([imageFile.file]);
+      if (!uploadedImage) {
+        setStatusText('Error: Failed to upload image');
+        setIsProcessing(false);
+        return;
+      }
 
-    setStatusText('Preparing data ...');
+      setStatusText('Preparing data ...');
 
-    const uuid = generateUUID();
-    const data = {
-      id: uuid,
-      resumePath: uploadedFile.path,
-      imagePAth: uploadedImage.path,
-      companyName, jobTitle, jobDescription,
-      feedback:'',
+      const uuid = generateUUID();
+      const data = {
+        id: uuid,
+        resumePath: uploadedFile.path,
+        imagePath: uploadedImage.path,
+        companyName,
+        jobTitle,
+        jobDescription,
+        feedback: '',
+      };
+
+      await kv.set(`resume:${uuid}`, JSON.stringify(data));
+
+      setStatusText('Analyzing...');
+
+      const feedback = await ai.feedback(
+        uploadedFile.path,
+        prepareInstructions({ jobTitle, jobDescription })
+      );
+      if (!feedback) {
+        setStatusText('Error: Failed to analyze resume');
+        setIsProcessing(false);
+        return;
+      }
+
+      const rawText = typeof feedback.message.content === 'string'
+        ? feedback.message.content
+        : feedback.message.content[0].text;
+      const cleanedText = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+
+      data.feedback = JSON.parse(cleanedText);
+      await kv.set(`resume:${uuid}`, JSON.stringify(data));
+      setStatusText('Analysis complete, redirecting...');
+
+      Promise.resolve(navigate(`/resume/${uuid}`)).catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.error(err);
+        }
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'An unexpected error occurred';
+      setStatusText(`Error: ${message}`);
+      setIsProcessing(false);
     }
-
-    await kv.set(`resume:${uuid}`, JSON.stringify(data));
-
-    setStatusText('Analyzing...');
-
-    const feedback = await ai.feedback(
-      uploadedFile.path,
-      prepareInstructions({ jobTitle, jobDescription})
-    )
-    if(!feedback) return setStatusText('Error: Failed to analyze resume');
-
-    const feedbackText = typeof feedback.message.content === 'string' ? feedback.message.content : feedback.message.content[0].text;
-
-    data.feedback = JSON.parse(feedbackText);
-    await kv.set(`resume:${uuid}`,JSON.stringify(data));
-    setStatusText('Analysis complete, redirecting...');
-
-    navigate(`/resume/${uuid}`);
-  }
+  };
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget.closest('form');
-    if(!form) return;
+    if (!form) return;
     const formData = new FormData(form);
 
     const companyName = formData.get('company-name') as string;
     const jobTitle = formData.get('job-title') as string;
     const jobDescription = formData.get('job-description') as string;
 
-    if(!file) return;
+    if (!file) {
+      setStatusText('Error: Please upload a PDF resume first.');
+      return;
+    }
 
-    handleAnalyze({ companyName, jobTitle, jobDescription, file});
-    
+    void handleAnalyze({ companyName, jobTitle, jobDescription, file });
   };
 
   return (
@@ -95,7 +136,12 @@ const Upload = () => {
               <img src="/images/resume-scan.gif" className="w-full" />
             </>
           ) : (
-            <h2>Drop your resume for an ATS score and improvement tips</h2>
+            <>
+              <h2>Drop your resume for an ATS score and improvement tips</h2>
+              {statusText && (
+                <p className="text-red-500 text-base font-medium mt-2">{statusText}</p>
+              )}
+            </>
           )}
 
           {!isProcessing && (

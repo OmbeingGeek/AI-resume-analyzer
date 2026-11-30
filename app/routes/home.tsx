@@ -13,31 +13,60 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export default function Home() {
-  const { auth, kv } = usePuterStore();
+  const { auth, isLoading, puterReady, kv } = usePuterStore();
   const navigate = useNavigate();
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [loadingResumes, setLoadingResumes] = useState(false);
 
   useEffect(() => {
-    if (!auth.isAuthenticated) navigate('/auth?next=/');
-  }, [auth.isAuthenticated, navigate]);
+    if (!isLoading && !auth.isAuthenticated) {
+      Promise.resolve(navigate('/auth?next=/', { replace: true })).catch((err) => {
+        if (err?.name !== 'AbortError') {
+          console.error(err);
+        }
+      });
+    }
+  }, [isLoading, auth.isAuthenticated, navigate]);
 
   useEffect(() => {
+    if (isLoading || !puterReady || !auth.isAuthenticated) return;
+
+    let cancelled = false;
     const loadResumes = async () => {
       setLoadingResumes(true);
+      try {
+        const resumes = (await kv.list('resume:*', true)) as KVItem[] | undefined;
 
-      const resumes = (await kv.list('resume:*', true)) as KVItem[];
+        const parsedResumes = resumes
+          ?.map((resume) => {
+            try {
+              return JSON.parse(resume.value) as Resume;
+            } catch {
+              return null;
+            }
+          })
+          .filter((resume): resume is Resume => resume !== null);
 
-      const parsedResumes = resumes?.map((resume) => (
-        JSON.parse(resume.value) as Resume
-      ));
-
-      setResumes(parsedResumes || []);
-      setLoadingResumes(false);
+        if (!cancelled) {
+          setResumes(parsedResumes || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load resumes:', err);
+          setResumes([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingResumes(false);
+        }
+      }
     };
 
     loadResumes();
-  }, [kv]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoading, puterReady, auth.isAuthenticated, kv]);
 
   return <main className="bg-[url('/images/bg-main.svg')] bg-cover">
 
