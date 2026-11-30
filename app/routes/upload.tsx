@@ -14,10 +14,10 @@ const Upload = () => {
   const navigate = useNavigate();
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusText, setStatusText] = useState("");
-  const [File, setFile] = useState<File | null>(null)
+  const [file, setFile] = useState<File | null>(null)
 
-  const handleFileSelect = (file: File | null) => {
-    setFile(file)
+  const handleFileSelect = (selectedFile: File | null) => {
+    setFile(selectedFile)
   }
 
   const handleAnalyze = async ({ companyName, jobTitle, jobDescription, file } : { companyName: string, jobTitle: string, jobDescription: string, file: File}) => {
@@ -67,7 +67,7 @@ const Upload = () => {
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const form = e.currentTarget.closes('form');
+    const form = e.currentTarget.closest('form');
     if(!form) return;
     const formData = new FormData(form);
 
@@ -75,9 +75,9 @@ const Upload = () => {
     const jobTitle = formData.get('job-title') as string;
     const jobDescription = formData.get('job-description') as string;
 
-    if(!File) return;
+    if(!file) return;
 
-    handleAnalyze({ companyName, jobTitle, jobDescription, file})
+    handleAnalyze({ companyName, jobTitle, jobDescription, file});
     
   };
 
