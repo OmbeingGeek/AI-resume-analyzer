@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 export const meta = () => ([
-  { title: "Resumind | Auth" },
-  { name: "description", content: "Log into your account" },
+  { title: "CVNEXT | Auth" },
+  { name: "description", content: "Log into your CVNEXT account" },
 ]);
 
 const Auth = () => {

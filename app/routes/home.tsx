@@ -7,8 +7,8 @@ import { usePuterStore } from "~/lib/puter";
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Resumind" },
-    { name: "description", content: "Smart feedback for your dream job!" },
+    { title: "CVNEXT" },
+    { name: "description", content: "CVNEXT — Smart feedback for your dream job!" },
   ];
 }
 

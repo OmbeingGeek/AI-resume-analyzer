@@ -7,6 +7,11 @@ import { convertPdfToImage } from '~/lib/pdf2img';
 import { generateUUID } from '~/lib/utils';
 import { prepareInstructions } from '../../constants';
 
+export const meta = () => ([
+  { title: 'CVNEXT | Upload' },
+  { name: 'description', content: 'Upload your resume to CVNEXT for ATS and AI feedback' },
+]);
+
 const extractErrorMessage = (err: unknown): string => {
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === 'string' && err) return err;
